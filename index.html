@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#080709">
+  <title>Lilies in Bloom</title>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #080709;
+      color: #e9dfda;
+      font-family: system-ui, sans-serif;
+    }
+
+    main {
+      height: 100vh;
+      height: 100svh;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) auto;
+      justify-items: center;
+      padding-bottom: max(8px, env(safe-area-inset-bottom));
+      background: radial-gradient(ellipse at 50% 48%, #191019, #080709 72%);
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+    }
+
+    button {
+      min-height: 44px;
+      padding: 0 18px;
+      border: 0;
+      border-radius: 24px;
+      background: transparent;
+      color: #d5c6c4;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    button:hover, button:focus-visible {
+      background: #292027;
+      color: white;
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <canvas role="img" aria-label="A bouquet of pink, ivory, red and gold lilies growing and glowing in the dark."></canvas>
+    <button type="button">↻ &nbsp; Replay bloom</button>
+  </main>
+
+  <script>
+    const canvas = document.querySelector("canvas");
+    const ctx = canvas.getContext("2d");
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    const TAU = Math.PI * 2;
+    const ground = 550;
+
+    function ease(value) {
+      const n = Math.max(0, Math.min(1, value));
+      return n * n * (3 - 2 * n);
+    }
+
+    // A fixed seed keeps the same arrangement every time you replay it.
+    let seed = 1987;
+    function random() {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    }
+
+    const palettes = {
+      peach: ["#844b3e", "#d68e78", "#ffe1bd"],
+      gold:  ["#795220", "#d2a444", "#fff0a0"],
+      ivory: ["#97745b", "#d9c5ae", "#fff7e8"],
+      red:   ["#531526", "#b92e4e", "#ff8191"],
+      pink:  ["#772751", "#d14d92", "#ffbbd7"]
+    };
+
+    // Paint the detailed petal textures once, then animate the cached images.
+    function makePetal(colors) {
+      const image = document.createElement("canvas");
+      image.width = 144;
+      image.height = 224;
+      const brush = image.getContext("2d");
+      brush.scale(2, 2);
+      brush.translate(36, 106);
+
+      brush.beginPath();
+      brush.moveTo(0, 0);
+      brush.bezierCurveTo(-9, -17, -34, -53, -16, -80);
+      brush.quadraticCurveTo(-7, -93, -6, -102);
+      brush.bezierCurveTo(6, -89, 29, -71, 19, -48);
+      brush.quadraticCurveTo(9, -17, 0, 0);
+      brush.closePath();
+      brush.clip();
+
+      const wash = brush.createLinearGradient(-24, -48, 23, -55);
+      wash.addColorStop(0, colors[2]);
+      wash.addColorStop(0.36, colors[1]);
+      wash.addColorStop(0.52, colors[2]);
+      wash.addColorStop(0.72, colors[1]);
+      wash.addColorStop(1, colors[2]);
+      brush.fillStyle = wash;
+      brush.fillRect(-36, -106, 72, 112);
+
+      const throat = brush.createLinearGradient(0, 0, 0, -65);
+      throat.addColorStop(0, colors[0]);
+      throat.addColorStop(1, colors[0] + "00");
+      brush.fillStyle = throat;
+      brush.fillRect(-36, -106, 72, 112);
+
+      for (let vein = -19; vein <= 19; vein++) {
+        brush.beginPath();
+        brush.moveTo(0, 0);
+        brush.bezierCurveTo(vein * 0.4, -24, vein * 1.55, -65, -6, -102);
+        brush.strokeStyle = vein % 3 ? "#fff2dc38" : "#421d343b";
+        brush.lineWidth = 0.45;
+        brush.stroke();
+      }
+
+      for (let i = 0; i < 100; i++) {
+        const length = random() * 55;
+        const x = (random() - 0.5) * length * 0.62;
+        brush.fillStyle = "#51203688";
+        brush.beginPath();
+        brush.ellipse(x, -length - 7, 0.35 + random() * 0.6,
+          0.5 + random(), -0.2, 0, TAU);
+        brush.fill();
+      }
+      return image;
+    }
+
+    function makeGlow(color) {
+      const image = document.createElement("canvas");
+      image.width = image.height = 128;
+      const brush = image.getContext("2d");
+      const light = brush.createRadialGradient(64, 64, 0, 64, 64, 64);
+      light.addColorStop(0, "#fff4c9");
+      light.addColorStop(0.12, "#ffdf9bed");
+      light.addColorStop(0.42, color + "70");
+      light.addColorStop(1, color + "00");
+      brush.fillStyle = light;
+      brush.fillRect(0, 0, 128, 128);
+      return image;
+    }
+
+    const art = {};
+    for (const [name, colors] of Object.entries(palettes)) {
+      art[name] = { petal: makePetal(colors), glow: makeGlow(colors[2]) };
+    }
+
+    // Back flowers are drawn first so the foreground petals overlap them.
+    const arrangement = [
+      [229, 92, 46, "peach", -0.18], [321, 133, 54, "gold", 0.15],
+      [168, 142, 51, "ivory", -0.38], [99, 220, 50, "gold", -0.58],
+      [346, 239, 58, "pink", 0.37], [225, 176, 70, "red", -0.14],
+      [104, 375, 50, "gold", -0.6], [344, 401, 51, "red", 0.65],
+      [146, 280, 72, "pink", -0.34], [279, 327, 80, "ivory", 0.31],
+      [207, 390, 71, "peach", -0.13]
+    ];
+
+    const flowers = arrangement.map(([x, y, size, color, tilt], i) => ({
+      x, y, size, color, tilt,
+      base: 197 + random() * 49,
+      opens: 2.1 + i * 0.24,
+      phase: random() * TAU,
+      petalAngles: Array.from({ length: 6 }, () => (random() - 0.5) * 0.17),
+      leaves: Array.from({ length: 4 }, (_, j) => ({
+        at: 0.13 + j * 0.14 + random() * 0.08,
+        side: (i + j) % 2 ? 1 : -1,
+        length: 26 + random() * 38,
+        lift: 13 + random() * 22
+      }))
+    }));
+
+    const pollen = Array.from({ length: 58 }, () => ({
+      x: random() * 440, y: random() * 570,
+      speed: 2 + random() * 5, phase: random() * TAU,
+      radius: 0.35 + random() * 0.65
+    }));
+
+    function stemPoint(flower, along, time) {
+      const breeze = 4 * Math.sin(time * 0.72 + flower.y * 0.004)
+        + 1.8 * Math.sin(time * 1.13 + flower.phase);
+      return {
+        x: flower.base + (flower.x + breeze - flower.base) * along * along,
+        y: ground + (flower.y - ground) * along
+      };
+    }
+
+    function drawStem(flower, time) {
+      const growth = ease(time / (flower.opens - 0.6));
+      const tip = stemPoint(flower, growth, time);
+
+      ctx.beginPath();
+      ctx.moveTo(flower.base, ground);
+      ctx.quadraticCurveTo(flower.base, (ground + tip.y) / 2, tip.x, tip.y);
+      ctx.strokeStyle = "#638353";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      for (const leaf of flower.leaves) {
+        const spread = ease((growth - leaf.at) / 0.23);
+        if (!spread) continue;
+        const anchor = stemPoint(flower, leaf.at, time);
+        ctx.save();
+        ctx.translate(anchor.x, anchor.y);
+        ctx.scale(leaf.side * spread, spread);
+        const green = ctx.createLinearGradient(0, 0, 0, -leaf.lift);
+        green.addColorStop(0, "#253e2b");
+        green.addColorStop(0.65, "#60864c");
+        green.addColorStop(1, "#9cac75");
+        ctx.fillStyle = green;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(leaf.length * 0.53, -leaf.lift - 9,
+          leaf.length, -leaf.lift * 0.72);
+        ctx.quadraticCurveTo(leaf.length * 0.52, -leaf.lift + 6, 0, 0);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    function drawFlower(flower, time) {
+      const age = time - flower.opens;
+      if (age <= -0.6) return;
+      const tip = stemPoint(flower, 1, time);
+      const bloom = ease(age / 3);
+      const pulse = 0.5 + 0.5 * Math.sin(time * 1.8 + flower.phase);
+      const texture = art[flower.color];
+
+      ctx.save();
+      ctx.translate(tip.x, tip.y);
+      ctx.rotate(flower.tilt + 0.018 * Math.sin(time + flower.phase));
+      ctx.scale(flower.size / 100, flower.size / 113);
+
+      ctx.globalAlpha = bloom * (0.2 + 0.18 * pulse);
+      ctx.drawImage(texture.glow, -125, -125, 250, 250);
+
+      ctx.globalAlpha = ease((age + 0.6) / 0.6);
+      for (let i = 0; i < 6; i++) {
+        const opening = ease((age - i * 0.1) / 2.5);
+        const direction = (i % 3) * TAU / 3
+          + (i >= 3 ? Math.PI / 3 : 0) + flower.petalAngles[i];
+        const angle = Math.atan2(Math.sin(direction), Math.cos(direction));
+        ctx.save();
+        ctx.rotate(angle * opening + flower.petalAngles[i] * (1 - opening));
+        ctx.scale(0.15 + 0.85 * opening,
+          (0.25 + 0.75 * opening) * (i < 3 ? 0.94 : 1));
+        ctx.drawImage(texture.petal, -36, -106, 72, 112);
+        ctx.restore();
+      }
+
+      ctx.globalAlpha = bloom;
+      for (let i = 0; i < 6; i++) {
+        const angle = -0.95 + i * 0.38;
+        const x = Math.sin(angle) * 23;
+        const y = -Math.cos(angle) * (22 + (i % 3) * 3);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(x * 0.35, y * 0.7, x, y);
+        ctx.strokeStyle = "#efc482";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(x, y, 1.7, 3.7, angle - 0.8, 0, TAU);
+        ctx.fillStyle = "#a16231";
+        ctx.fill();
+      }
+
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = bloom * (0.46 + 0.4 * pulse);
+      ctx.drawImage(texture.glow, -49, -49, 98, 98);
+      ctx.restore();
+    }
+
+    function draw(time) {
+      const w = canvas.width, h = canvas.height;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      const scale = Math.min(w / 450, h / 580);
+      ctx.setTransform(scale, 0, 0, scale,
+        (w - 440 * scale) / 2, (h - 570 * scale) / 2);
+
+      for (const flower of flowers) drawStem(flower, time);
+      for (const flower of flowers) drawFlower(flower, time);
+
+      for (const mote of pollen) {
+        const x = mote.x + 8 * Math.sin(time * 0.36 + mote.phase);
+        const y = (mote.y + 570 - (time * mote.speed) % 570) % 570;
+        const twinkle = 0.5 + 0.5 * Math.sin(time + mote.phase);
+        ctx.globalAlpha = ease((time - 2) / 3) * (0.09 + 0.29 * twinkle);
+        ctx.fillStyle = "#ffdeaf";
+        ctx.beginPath();
+        ctx.arc(x, y, mote.radius, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    let frame = 0, previous = 0, time = 0;
+
+    function resize() {
+      const box = canvas.getBoundingClientRect();
+      const density = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(1, Math.round(box.width * density));
+      canvas.height = Math.max(1, Math.round(box.height * density));
+      draw(time);
+    }
+
+    function animate(now) {
+      const elapsed = now - previous;
+      if (elapsed >= 32) {
+        time += elapsed / 1000;
+        previous = now;
+        draw(time);
+      }
+      frame = requestAnimationFrame(animate);
+    }
+
+    function resume() {
+      cancelAnimationFrame(frame);
+      if (reducedMotion.matches) {
+        time = 9;
+        draw(time);
+        return;
+      }
+      previous = performance.now();
+      if (!document.hidden) frame = requestAnimationFrame(animate);
+    }
+
+    document.querySelector("button").addEventListener("click", () => {
+      time = 0;
+      draw(time);
+      resume();
+    });
+
+    new ResizeObserver(resize).observe(canvas);
+    document.addEventListener("visibilitychange", resume);
+    reducedMotion.addEventListener("change", resume);
+    resize();
+    resume();
+  </script>
+</body>
+</html>
