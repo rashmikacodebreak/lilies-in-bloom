@@ -20,7 +20,7 @@
       height: 100vh;
       height: 100svh;
       display: grid;
-      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-rows: minmax(0, 1fr) auto auto;
       justify-items: center;
       padding-bottom: max(8px, env(safe-area-inset-bottom));
       background: radial-gradient(ellipse at 50% 48%, #191019, #080709 72%);
@@ -31,6 +31,13 @@
       width: 100%;
       height: 100%;
       min-height: 0;
+    }
+
+    .dedication {
+      margin: 0;
+      color: #f2d7dc;
+      font: italic 1.25rem/1.4 Georgia, serif;
+      text-align: center;
     }
 
     button {
@@ -56,6 +63,7 @@
 <body>
   <main>
     <canvas role="img" aria-label="A bouquet of pink, ivory, red and gold lilies growing and glowing in the dark."></canvas>
+    <p class="dedication">some flowers for u</p>
     <button type="button">↻ &nbsp; Replay bloom</button>
   </main>
 
