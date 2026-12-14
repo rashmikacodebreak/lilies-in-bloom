@@ -62,7 +62,7 @@
 
 <body>
   <main>
-    <canvas role="img" aria-label="A bouquet of pink, ivory, red and gold lilies growing and glowing in the dark."></canvas>
+    <canvas role="img" aria-label="A hand-tied bouquet of glowing lilies wrapped in blush paper with a rose ribbon. Three small birds fly overhead."></canvas>
     <p class="dedication">some flowers for u</p>
     <button type="button">↻ &nbsp; Replay bloom</button>
   </main>
@@ -72,7 +72,7 @@
     const ctx = canvas.getContext("2d");
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const TAU = Math.PI * 2;
-    const ground = 550;
+    const ground = 429;
 
     function ease(value) {
       const n = Math.max(0, Math.min(1, value));
@@ -169,17 +169,17 @@
 
     // Back flowers are drawn first so the foreground petals overlap them.
     const arrangement = [
-      [229, 92, 46, "peach", -0.18], [321, 133, 54, "gold", 0.15],
-      [168, 142, 51, "ivory", -0.38], [99, 220, 50, "gold", -0.58],
-      [346, 239, 58, "pink", 0.37], [225, 176, 70, "red", -0.14],
-      [104, 375, 50, "gold", -0.6], [344, 401, 51, "red", 0.65],
-      [146, 280, 72, "pink", -0.34], [279, 327, 80, "ivory", 0.31],
-      [207, 390, 71, "peach", -0.13]
+      [219, 111, 63, 'peach', -0.19], [302, 141, 56, 'gold', 0.27],
+      [141, 145, 62, 'ivory', -0.42], [87, 218, 53, 'gold', -0.62],
+      [352, 214, 55, 'pink', 0.53], [220, 187, 78, 'red', 0.14],
+      [131, 282, 52, 'red', -0.7], [313, 287, 52, 'peach', 0.73],
+      [151, 227, 74, 'pink', -0.22], [282, 227, 75, 'ivory', 0.23],
+      [215, 289, 68, 'peach', -0.17]
     ];
 
     const flowers = arrangement.map(([x, y, size, color, tilt], i) => ({
       x, y, size, color, tilt,
-      base: 197 + random() * 49,
+      base: 206 + random() * 28,
       opens: 2.1 + i * 0.24,
       phase: random() * TAU,
       petalAngles: Array.from({ length: 6 }, () => (random() - 0.5) * 0.17),
@@ -211,10 +211,11 @@
       const tip = stemPoint(flower, growth, time);
 
       ctx.beginPath();
-      ctx.moveTo(flower.base, ground);
+      ctx.moveTo(flower.base + (220 - flower.x) * 0.21 * growth, ground + (99 + 15 * Math.sin(flower.phase)) * growth);
+      ctx.lineTo(flower.base, ground);
       ctx.quadraticCurveTo(flower.base, (ground + tip.y) / 2, tip.x, tip.y);
       ctx.strokeStyle = "#638353";
-      ctx.lineWidth = 2;
+      ctx.lineWidth = 3;
       ctx.stroke();
 
       for (const leaf of flower.leaves) {
@@ -292,6 +293,68 @@
       ctx.restore();
     }
 
+    // Paper gathers at the binding, leaving the cut stems visible below it.
+    function drawWrapping(time) {
+      ctx.save();
+      ctx.globalAlpha = ease((time - 1.4) / 1.8);
+      function fold(path, x1, x2, colors) {
+        const shade = ctx.createLinearGradient(x1, 0, x2, 0);
+        colors.forEach((color, i) => shade.addColorStop(i / (colors.length - 1), color));
+        ctx.fillStyle = shade;
+        ctx.fill(new Path2D(path));
+      }
+      const tissue = ['#a87074', '#e9bcb0', '#fce1cb', '#bb8486'];
+      const silk = ['#621933', '#dc6c81', '#972541', '#f099a0', '#711930'];
+      fold('M197 424 L155 514 L201 504 L238 523 L279 505 L242 424Z', 155, 279, tissue);
+      fold('M196 427 L42 224 L113 247 Q182 319 247 425Z', 48, 245, tissue);
+      fold('M239 432 L398 203 L333 232 Q284 313 192 424Z', 195, 390, tissue);
+      fold('M195 424 L62 286 Q136 299 235 386 L244 436Z', 65, 233, ['#efc2b7','#ffdfce','#c18c87']);
+      fold('M194 427 Q255 324 372 274 L241 434Z', 194, 365, ['#c38e89','#f7cebd','#ffead6']);
+      fold('M190 420 Q217 426 249 417 L246 434 Q219 441 193 434Z', 190, 249, silk);
+      ctx.translate(220, 429);
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(side, side === 1 ? 1 : 0.84);
+        ctx.rotate(side * 0.09);
+        fold('M0 0 C43 10 22 68 77 83 L60 86 L57 98 C18 82 36 27 0 8Z', 5, 74, silk);
+        fold('M0 0 C44 -53 72 -42 60 -9 Q52 14 0 4Z', 0, 64, silk);
+        fold('M6 1 Q64 -29 55 -9 Q44 6 6 1Z', 7, 56, ['#55112b','#b6405c','#69102b']);
+        ctx.restore();
+      }
+      fold('M-9 -8 Q0 -14 10 -7 L8 9 Q0 12 -9 8Z', -10, 10, silk);
+      ctx.restore();
+    }
+
+    function drawBirds(time, width, height) {
+      for (let i = 0; i < 3; i++) {
+        const phase = (time / (15 + i * 3) + i * 0.31 + 0.08) % 1;
+        const direction = i === 1 ? -1 : 1;
+        const x = (direction > 0 ? phase : 1 - phase) * (width + 48) - 24;
+        const arc = Math.sin(Math.PI * phase);
+        const y = height * (0.36 + i * 0.09 - (0.3 + i * 0.06) * arc) + 8 * Math.sin(phase * TAU * 3 + i);
+        const wing = 3 + 7 * Math.sin(time * (10 + i) + i) * (0.6 + 0.4 * Math.cos(time * 1.7 + i));
+        ctx.save();
+        ctx.translate(x, y);
+        const size = 0.93 - i * 0.13;
+        ctx.scale(direction * size, size);
+        ctx.rotate(-0.28 * Math.cos(Math.PI * phase));
+        ctx.fillStyle = 'rgba(255,226,207,0.58)';
+        ctx.beginPath();
+        ctx.moveTo(-10, 3);
+        ctx.lineTo(-4, 0);
+        ctx.quadraticCurveTo(-4, -wing, -11, -wing - 3);
+        ctx.quadraticCurveTo(-3, -wing - 4, 1, -2);
+        ctx.quadraticCurveTo(5, -wing - 3, 11, -wing);
+        ctx.quadraticCurveTo(6, -wing + 1, 4, -2);
+        ctx.quadraticCurveTo(7, -3, 9, -1);
+        ctx.lineTo(12, 0);
+        ctx.quadraticCurveTo(4, 3, -4, 1);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
     function draw(time) {
       const w = canvas.width, h = canvas.height;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -300,7 +363,12 @@
       ctx.setTransform(scale, 0, 0, scale,
         (w - 440 * scale) / 2, (h - 570 * scale) / 2);
 
+      ctx.save();
+      ctx.translate(220 - w / (2 * scale), 285 - h / (2 * scale));
+      drawBirds(time, w / scale, h / scale);
+      ctx.restore();
       for (const flower of flowers) drawStem(flower, time);
+      drawWrapping(time);
       for (const flower of flowers) drawFlower(flower, time);
 
       for (const mote of pollen) {
